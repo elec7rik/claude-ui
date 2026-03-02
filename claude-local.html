@@ -170,6 +170,113 @@
     .model-select:hover, .model-select:focus { border-color: var(--accent); color: var(--text); }
 
     #chat-area { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+
+    /* === CHAT AREA === */
+    #chat-messages {
+      flex: 1; overflow-y: auto; padding: 24px 16px;
+      display: flex; flex-direction: column;
+    }
+
+    /* === WELCOME SCREEN === */
+    #welcome-screen {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      flex: 1; padding: 40px 16px; text-align: center; gap: 12px;
+    }
+    .welcome-logo {
+      width: 48px; height: 48px; border-radius: 12px;
+      background: linear-gradient(135deg, #e6b96b, #c49040);
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 600; font-size: 22px; color: #1a1208;
+      box-shadow: 0 0 40px rgba(212,168,83,0.15);
+      margin-bottom: 4px;
+    }
+    .welcome-title { font-size: 22px; font-weight: 600; color: var(--text); letter-spacing: -0.02em; }
+    .welcome-desc { font-size: 14px; color: var(--text2); line-height: 1.6; max-width: 340px; }
+    .suggestions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 20px; max-width: 560px; width: 100%; }
+    .suggestion-card {
+      display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
+      padding: 14px 16px;
+      background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius);
+      text-align: left; transition: all var(--transition);
+    }
+    .suggestion-card:hover { background: var(--bg3); border-color: var(--accent); }
+    .sug-label { font-size: 13px; font-weight: 600; color: var(--text); }
+    .sug-desc { font-size: 12px; color: var(--text2); line-height: 1.5; }
+
+    /* === MESSAGES === */
+    .message-container { max-width: 780px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; }
+    .message {
+      display: flex; gap: 12px;
+      padding: 16px 0; border-bottom: 1px solid var(--border);
+      animation: fadeUp 200ms ease both;
+      position: relative;
+    }
+    .message:last-child { border-bottom: none; }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(8px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .message-avatar {
+      width: 30px; height: 30px; border-radius: 7px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 12px; font-weight: 600; flex-shrink: 0; margin-top: 1px;
+    }
+    .message-avatar.user { background: var(--bg4); color: var(--text2); }
+    .message-avatar.assistant { background: linear-gradient(135deg, #e6b96b, #c49040); color: #1a1208; }
+
+    .message-body { flex: 1; min-width: 0; }
+    .message-header { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+    .message-role { font-size: 12px; font-weight: 600; color: var(--text2); text-transform: capitalize; }
+    .message-ts { font-family: var(--font-mono); font-size: 10px; color: var(--text3); }
+
+    .message-content { font-size: 14px; line-height: 1.65; color: var(--text); }
+    .message-content.assistant-content { font-family: var(--font-serif); font-size: 15px; line-height: 1.75; }
+
+    /* Prose styles within messages */
+    .message-content p { margin-bottom: 0.75em; }
+    .message-content p:last-child { margin-bottom: 0; }
+    .message-content ul, .message-content ol { padding-left: 1.4em; margin-bottom: 0.75em; }
+    .message-content li { margin-bottom: 0.25em; }
+    .message-content h1, .message-content h2, .message-content h3 { font-family: var(--font-ui); font-weight: 600; margin: 1em 0 0.5em; color: var(--text); }
+    .message-content h1 { font-size: 1.3em; }
+    .message-content h2 { font-size: 1.15em; }
+    .message-content h3 { font-size: 1.05em; }
+    .message-content code:not(pre code) { font-family: var(--font-mono); font-size: 0.85em; background: var(--bg4); border: 1px solid var(--border); border-radius: 3px; padding: 1px 5px; }
+    .message-content blockquote { border-left: 3px solid var(--border); padding-left: 12px; color: var(--text2); margin: 0.5em 0; }
+    .message-content table { border-collapse: collapse; width: 100%; margin: 0.75em 0; font-family: var(--font-ui); font-size: 13px; }
+    .message-content th, .message-content td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; }
+    .message-content th { background: var(--bg3); font-weight: 600; }
+    .message-content a { color: var(--accent); }
+
+    /* Code blocks */
+    .code-block-wrap { border-radius: var(--radius-sm); overflow: hidden; border: 1px solid var(--border); margin: 0.75em 0; font-family: var(--font-mono); }
+    .code-block-header { display: flex; align-items: center; justify-content: space-between; padding: 6px 12px; background: #161b22; border-bottom: 1px solid var(--border); }
+    .code-lang { font-family: var(--font-mono); font-size: 11px; font-weight: 500; color: var(--text3); text-transform: lowercase; }
+    .code-copy-btn { font-family: var(--font-mono); font-size: 11px; color: var(--text3); padding: 2px 6px; border-radius: 3px; transition: all var(--transition); }
+    .code-copy-btn:hover { background: var(--bg4); color: var(--text); }
+    .code-block-wrap pre { margin: 0 !important; border-radius: 0 !important; border: none !important; }
+    .code-block-wrap pre code { font-size: 13px !important; line-height: 1.6 !important; }
+
+    /* Message copy action */
+    .message-actions { display: none; margin-top: 8px; }
+    .message:hover .message-actions { display: flex; }
+    .msg-copy-btn { font-size: 12px; color: var(--text3); padding: 3px 8px; border: 1px solid var(--border); border-radius: var(--radius-xs); transition: all var(--transition); }
+    .msg-copy-btn:hover { color: var(--text); border-color: var(--text3); }
+
+    /* Typing indicator */
+    .typing-indicator { display: flex; gap: 5px; align-items: center; padding: 4px 0; }
+    .typing-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: pulse 1.2s infinite; }
+    .typing-dot:nth-child(2) { animation-delay: 0.2s; }
+    .typing-dot:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes pulse {
+      0%, 80%, 100% { opacity: 0.3; transform: scale(0.85); }
+      40%            { opacity: 1;   transform: scale(1); }
+    }
+
+    /* Error message */
+    .message-error { color: var(--text-red); background: var(--red-dim); border: 1px solid rgba(248,113,113,0.2); border-radius: var(--radius-sm); padding: 10px 14px; font-size: 13px; font-family: var(--font-ui); }
   </style>
 </head>
 <body>
@@ -245,7 +352,31 @@
 
     <!-- CHAT AREA -->
     <div id="chat-area">
-      <!-- added in next tasks -->
+      <div id="chat-messages">
+        <div id="welcome-screen">
+          <div class="welcome-logo">C</div>
+          <h1 class="welcome-title">Claude Local</h1>
+          <p class="welcome-desc">A private, self-hosted interface to Claude.<br>Your API key stays in this browser tab.</p>
+          <div class="suggestions">
+            <button class="suggestion-card" data-prompt="Write a professional email to a client explaining a project delay and proposing a revised timeline.">
+              <span class="sug-label">Write</span>
+              <span class="sug-desc">Draft a professional email explaining a project delay</span>
+            </button>
+            <button class="suggestion-card" data-prompt="Write a Python function that parses a JSON config file and validates required fields, raising helpful errors.">
+              <span class="sug-label">Code</span>
+              <span class="sug-desc">Python function to parse and validate a JSON config</span>
+            </button>
+            <button class="suggestion-card" data-prompt="Analyse the trade-offs between REST and GraphQL APIs for a new product with complex relational data.">
+              <span class="sug-label">Analyse</span>
+              <span class="sug-desc">REST vs GraphQL trade-offs for complex relational data</span>
+            </button>
+            <button class="suggestion-card" data-prompt="Brainstorm ten unconventional marketing strategies for a developer tool targeting indie hackers.">
+              <span class="sug-label">Brainstorm</span>
+              <span class="sug-desc">Ten unconventional marketing ideas for a dev tool</span>
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
 
   </div>
