@@ -1216,8 +1216,7 @@ const App = {
   deleteConv(id) {
     Store.deleteConv(id);
     if (Store.activeId) { this.switchConv(Store.activeId); }
-    else { this._startFresh(); }
-    UI.refreshSidebar();
+    else { this._startFresh(); UI.refreshSidebar(); }
   },
 
   async sendMessage() {
@@ -1276,7 +1275,7 @@ const App = {
       if (!assistantEl && final) {
         assistantEl = UI.renderAssistantPlaceholder();
         UI.updateMessageContent(assistantEl, final);
-      } else if (assistantEl && fullText !== null) {
+      } else if (assistantEl && final) {
         UI.updateMessageContent(assistantEl, final);
       }
 
@@ -1372,6 +1371,7 @@ const App = {
 
     // Incognito
     document.getElementById('btn-incognito').addEventListener('click', () => {
+      if (Store.generating) return;
       Store.incognito = !Store.incognito;
       UI.setIncognito(Store.incognito);
       if (Store.incognito) {
