@@ -47,6 +47,8 @@
       color: var(--text);
       background: var(--bg);
       -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      overflow: hidden;
     }
 
     button { cursor: pointer; border: none; background: none; font-family: inherit; color: inherit; }
@@ -59,6 +61,11 @@
     ::-webkit-scrollbar-track { background: transparent; }
     ::-webkit-scrollbar-thumb { background: var(--bg4); border-radius: 10px; }
     ::-webkit-scrollbar-thumb:hover { background: var(--text3); }
+
+    html {
+      scrollbar-width: thin;
+      scrollbar-color: var(--bg4) transparent;
+    }
 
     /* === LAYOUT === */
     #app { display: flex; height: 100vh; overflow: hidden; }
@@ -1161,6 +1168,291 @@ const API = {
     onDone(null);
   }
 };
+
+// ============================================================
+// APP
+// ============================================================
+
+const App = {
+  _streamContent: '',
+
+  init() {
+    Store.loadSettings();
+    Store.loadConvs();
+    Renderer.init();
+    UI.init();
+    UI.updateSettingsUI();
+    UI.updateKeyStatus();
+
+    const convs = Store.sortedConvs();
+    if (convs.length > 0) {
+      this.switchConv(convs[0].id);
+    } else {
+      this._startFresh();
+    }
+    UI.refreshSidebar();
+    this._wireEvents();
+  },
+
+  _startFresh() {
+    const model = UI.els.modelSelect.value;
+    const conv = Store.newConv(model);
+    Store.setActive(conv);
+    UI.showWelcome();
+    UI.updateTopbar(conv);
+    UI.updateSyspromptBtn(conv);
+  },
+
+  switchConv(id) {
+    Store.activeId = id;
+    const conv = Store.getConv(id);
+    if (!conv) return;
+    UI.updateTopbar(conv);
+    UI.renderConversation(conv);
+    UI.refreshSidebar();
+    UI.updateSyspromptBtn(conv);
+  },
+
+  deleteConv(id) {
+    Store.deleteConv(id);
+    if (Store.activeId) { this.switchConv(Store.activeId); }
+    else { this._startFresh(); }
+    UI.refreshSidebar();
+  },
+
+  async sendMessage() {
+    const text = UI.els.chatInput.value.trim();
+    if (!text || Store.generating) return;
+
+    if (!Store.getKey()) {
+      UI.showToast('No API key set — open Settings first', 'error');
+      UI.openModal('settings-modal');
+      return;
+    }
+
+    let conv = Store.getConv(Store.activeId);
+    if (!conv) {
+      conv = Store.newConv(UI.els.modelSelect.value);
+      Store.setActive(conv);
+    }
+
+    if (conv.messages.length === 0) {
+      const autoTitle = text.slice(0, 48) + (text.length > 48 ? '...' : '');
+      Store.updateTitle(conv.id, autoTitle);
+      UI.updateTopbar(Store.getConv(conv.id));
+      UI.refreshSidebar();
+    }
+
+    const userMsg = { role: 'user', content: text, ts: Date.now() };
+    Store.addMessage(conv.id, userMsg);
+    UI.renderMessage(userMsg);
+    UI.clearInput();
+
+    Store.generating = true;
+    this._streamContent = '';
+    UI.setGenerating(true);
+    UI.renderTypingIndicator();
+
+    const freshConv = Store.getConv(conv.id);
+    const apiMessages = freshConv.messages.map(m => ({ role: m.role, content: m.content }));
+    let assistantEl = null;
+
+    const onToken = (token) => {
+      this._streamContent += token;
+      if (!assistantEl) {
+        assistantEl = UI.renderAssistantPlaceholder();
+      }
+      UI.updateMessageContent(assistantEl, this._streamContent);
+      UI.scrollToBottom();
+    };
+
+    const onDone = (fullText) => {
+      Store.generating = false;
+      UI.setGenerating(false);
+      UI.removeTypingIndicator();
+
+      const final = fullText !== null ? fullText : this._streamContent;
+
+      if (!assistantEl && final) {
+        assistantEl = UI.renderAssistantPlaceholder();
+        UI.updateMessageContent(assistantEl, final);
+      } else if (assistantEl && fullText !== null) {
+        UI.updateMessageContent(assistantEl, final);
+      }
+
+      if (final) {
+        Store.addMessage(conv.id, { role: 'assistant', content: final, ts: Date.now() });
+        Store.saveConvs();
+      }
+    };
+
+    const onError = (errMsg) => {
+      Store.generating = false;
+      UI.setGenerating(false);
+      UI.removeTypingIndicator();
+      UI.showToast(errMsg, 'error');
+      UI.renderMessage({ role: 'assistant', content: errMsg, error: true, ts: Date.now() });
+    };
+
+    await API.send({
+      messages: apiMessages,
+      model: freshConv.model,
+      systemPrompt: freshConv.systemPrompt,
+      maxTokens: Store.settings.maxTokens,
+      stream: Store.settings.stream,
+      onToken, onDone, onError
+    });
+  },
+
+  _wireEvents() {
+    const { els } = UI;
+
+    // Hamburger
+    document.getElementById('btn-hamburger').addEventListener('click', () => UI.toggleSidebar());
+
+    // Mobile backdrop
+    els.sidebarBackdrop.addEventListener('click', () => UI.closeMobileSidebar());
+
+    // New conversation
+    document.getElementById('btn-new-conv').addEventListener('click', () => {
+      this._startFresh(); UI.refreshSidebar();
+    });
+
+    // Send / Stop
+    els.btnSend.addEventListener('click', () => this.sendMessage());
+    els.btnStop.addEventListener('click', () => { if (Store.controller) Store.controller.abort(); });
+
+    // Textarea: auto-resize + char count + keydown
+    els.chatInput.addEventListener('input', () => {
+      els.charCount.textContent = els.chatInput.value.length;
+      els.chatInput.style.height = 'auto';
+      els.chatInput.style.height = Math.min(els.chatInput.scrollHeight, 220) + 'px';
+    });
+    els.chatInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); this.sendMessage(); }
+    });
+
+    // Suggestion cards
+    document.querySelectorAll('.suggestion-card').forEach(card => {
+      card.addEventListener('click', () => {
+        els.chatInput.value = card.dataset.prompt;
+        els.charCount.textContent = card.dataset.prompt.length;
+        this.sendMessage();
+      });
+    });
+
+    // Model selector
+    els.modelSelect.addEventListener('change', () => {
+      const conv = Store.getConv(Store.activeId);
+      if (conv) { conv.model = els.modelSelect.value; Store.setActive(conv); Store.saveConvs(); }
+    });
+
+    // Title double-click rename
+    els.convTitle.addEventListener('dblclick', () => {
+      const conv = Store.getConv(Store.activeId); if (!conv) return;
+      els.convTitle.style.display = 'none';
+      els.convTitleInput.value = conv.title;
+      els.convTitleInput.style.display = 'block';
+      els.convTitleInput.focus(); els.convTitleInput.select();
+    });
+
+    const finishRename = () => {
+      const newTitle = els.convTitleInput.value.trim();
+      if (newTitle && Store.activeId) { Store.updateTitle(Store.activeId, newTitle); UI.refreshSidebar(); }
+      els.convTitleInput.style.display = 'none';
+      const conv = Store.getConv(Store.activeId);
+      els.convTitle.textContent = conv ? conv.title : 'New conversation';
+      els.convTitle.style.display = 'block';
+    };
+    els.convTitleInput.addEventListener('blur', finishRename);
+    els.convTitleInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter')  { e.preventDefault(); finishRename(); }
+      if (e.key === 'Escape') { els.convTitleInput.value = Store.getConv(Store.activeId)?.title || ''; finishRename(); }
+    });
+
+    // Incognito
+    document.getElementById('btn-incognito').addEventListener('click', () => {
+      Store.incognito = !Store.incognito;
+      UI.setIncognito(Store.incognito);
+      if (Store.incognito) {
+        const conv = Store.newConv(els.modelSelect.value);
+        Store._incognitoConv = conv; Store.activeId = conv.id;
+        UI.showWelcome(); UI.updateTopbar(conv); UI.updateSyspromptBtn(conv);
+        UI.showToast('Incognito mode on — nothing will be saved', 'info');
+      } else {
+        const convs = Store.sortedConvs();
+        if (convs.length > 0) { this.switchConv(convs[0].id); } else { this._startFresh(); }
+        UI.showToast('Incognito mode off', 'info');
+      }
+      UI.refreshSidebar();
+    });
+
+    // Clear all history
+    document.getElementById('btn-clear-history').addEventListener('click', () => {
+      if (!confirm('Clear all conversation history? This cannot be undone.')) return;
+      Store.clearAll(); this._startFresh(); UI.refreshSidebar();
+      UI.showToast('History cleared', 'info');
+    });
+
+    // Settings modal (both open buttons)
+    [document.getElementById('btn-sidebar-settings'), document.getElementById('btn-topbar-settings')]
+      .forEach(btn => btn.addEventListener('click', () => { UI.updateKeyStatus(); UI.openModal('settings-modal'); }));
+
+    // Save API key
+    document.getElementById('btn-save-key').addEventListener('click', () => {
+      const key = els.apiKeyInput.value.trim();
+      if (key) { Store.setKey(key); UI.updateKeyStatus(); els.apiKeyInput.value = ''; UI.showToast('API key saved for this session', 'info'); }
+    });
+    els.apiKeyInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') document.getElementById('btn-save-key').click();
+    });
+
+    // Settings toggles
+    els.togSaveHistory.addEventListener('change', () => { Store.settings.saveHistory = els.togSaveHistory.checked; Store.saveSettings(); });
+    els.togStream.addEventListener('change',      () => { Store.settings.stream       = els.togStream.checked;      Store.saveSettings(); });
+    els.togTimestamps.addEventListener('change',  () => {
+      Store.settings.showTimestamps = els.togTimestamps.checked; Store.saveSettings();
+      const conv = Store.getConv(Store.activeId); if (conv) UI.renderConversation(conv);
+    });
+    els.maxTokensInput.addEventListener('change', () => {
+      const val = Math.min(8192, Math.max(256, parseInt(els.maxTokensInput.value) || 4096));
+      els.maxTokensInput.value = val; Store.settings.maxTokens = val; Store.saveSettings();
+    });
+
+    // System prompt modal (both open buttons)
+    [document.getElementById('btn-sidebar-sysprompt'), document.getElementById('btn-sysprompt-input')]
+      .forEach(btn => btn.addEventListener('click', () => {
+        const conv = Store.getConv(Store.activeId);
+        els.syspromptInput.value = conv?.systemPrompt || '';
+        UI.openModal('sysprompt-modal');
+      }));
+
+    document.getElementById('btn-save-sysprompt').addEventListener('click', () => {
+      const conv = Store.getConv(Store.activeId); if (!conv) return;
+      conv.systemPrompt = els.syspromptInput.value;
+      Store.setActive(conv); Store.saveConvs();
+      UI.updateSyspromptBtn(conv); UI.closeModal('sysprompt-modal');
+      UI.showToast('System prompt applied', 'info');
+    });
+    document.getElementById('btn-clear-sysprompt').addEventListener('click', () => { els.syspromptInput.value = ''; });
+
+    // Close modals on overlay click or close button
+    document.querySelectorAll('.modal-overlay').forEach(overlay => {
+      overlay.addEventListener('click', (e) => { if (e.target === overlay) overlay.style.display = 'none'; });
+    });
+    document.querySelectorAll('.modal-close').forEach(btn => {
+      btn.addEventListener('click', () => UI.closeModal(btn.dataset.modal));
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') document.querySelectorAll('.modal-overlay').forEach(m => { m.style.display = 'none'; });
+    });
+  }
+};
+
+// ============================================================
+// BOOT
+// ============================================================
+document.addEventListener('DOMContentLoaded', () => App.init());
 </script>
 </body>
 </html>
