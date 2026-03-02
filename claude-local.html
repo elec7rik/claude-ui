@@ -311,6 +311,91 @@
     .input-footer-right { display: flex; align-items: center; gap: 12px; }
     .char-count { font-family: var(--font-mono); font-size: 11px; color: var(--text3); }
     .kbd-hint { font-size: 11px; color: var(--text3); }
+
+    /* === MODALS === */
+    .modal-overlay {
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,0.6); backdrop-filter: blur(4px);
+      display: flex; align-items: center; justify-content: center;
+      z-index: 200; padding: 16px;
+    }
+    .modal { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius); width: 100%; max-width: 440px; overflow: hidden; }
+    .modal-header { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid var(--border); }
+    .modal-title { font-size: 15px; font-weight: 600; color: var(--text); }
+    .modal-close { width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; border-radius: var(--radius-xs); color: var(--text3); transition: all var(--transition); }
+    .modal-close:hover { background: var(--bg3); color: var(--text); }
+    .modal-body { padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+    .modal-desc { font-size: 13px; color: var(--text2); margin-top: -8px; }
+
+    .setting-group { display: flex; flex-direction: column; gap: 6px; }
+    .setting-label { font-size: 12px; font-weight: 600; color: var(--text2); text-transform: uppercase; letter-spacing: 0.06em; }
+    .setting-input { background: var(--bg3); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 8px 10px; font-size: 13px; color: var(--text); outline: none; width: 100%; transition: border-color var(--transition); }
+    .setting-input:focus { border-color: var(--accent); }
+    .api-key-row { display: flex; gap: 8px; }
+    .btn-save-key { background: var(--accent); color: #1a1208; font-size: 12px; font-weight: 600; padding: 0 14px; border-radius: var(--radius-sm); transition: background var(--transition); flex-shrink: 0; }
+    .btn-save-key:hover { background: #e6b96b; }
+    .key-status { display: flex; align-items: center; gap: 6px; font-size: 12px; font-family: var(--font-mono); color: var(--text2); }
+    .key-dot { width: 7px; height: 7px; border-radius: 50%; background: #4ade80; flex-shrink: 0; }
+
+    .setting-toggles { display: flex; flex-direction: column; gap: 2px; }
+    .toggle-row { display: flex; align-items: center; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--border); cursor: pointer; }
+    .toggle-row:last-child { border-bottom: none; }
+    .toggle-label { font-size: 13px; color: var(--text); }
+    .toggle-switch { position: relative; width: 36px; height: 20px; flex-shrink: 0; cursor: pointer; }
+    .toggle-switch input { opacity: 0; width: 0; height: 0; }
+    .toggle-thumb { position: absolute; inset: 0; background: var(--bg4); border-radius: 20px; border: 1px solid var(--border); transition: all var(--transition); }
+    .toggle-thumb::after { content: ''; position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--text3); transition: all var(--transition); }
+    .toggle-switch input:checked + .toggle-thumb { background: var(--accent-dim); border-color: var(--accent); }
+    .toggle-switch input:checked + .toggle-thumb::after { left: 18px; background: var(--accent); }
+
+    .sysprompt-textarea { background: var(--bg3); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 12px; font-size: 13px; font-family: var(--font-ui); color: var(--text); outline: none; resize: vertical; min-height: 160px; width: 100%; line-height: 1.6; transition: border-color var(--transition); }
+    .sysprompt-textarea:focus { border-color: var(--accent); }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+    .btn-modal-secondary { padding: 7px 16px; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 13px; color: var(--text2); transition: all var(--transition); }
+    .btn-modal-secondary:hover { background: var(--bg3); color: var(--text); }
+    .btn-modal-primary { padding: 7px 16px; background: var(--accent); border-radius: var(--radius-sm); font-size: 13px; font-weight: 600; color: #1a1208; transition: background var(--transition); }
+    .btn-modal-primary:hover { background: #e6b96b; }
+
+    /* === TOAST === */
+    .toast {
+      position: fixed; bottom: 80px; left: 50%;
+      transform: translateX(-50%) translateY(8px);
+      background: var(--bg3); border: 1px solid var(--border); border-radius: 20px;
+      padding: 8px 16px; display: flex; align-items: center; gap: 8px;
+      font-size: 13px; color: var(--text); z-index: 300;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+      transition: opacity 300ms ease, transform 300ms ease;
+      white-space: nowrap; pointer-events: none;
+    }
+    .toast.visible { transform: translateX(-50%) translateY(0); opacity: 1; }
+    .toast:not(.visible) { opacity: 0; }
+    .toast-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex-shrink: 0; }
+    .toast-dot.error { background: var(--text-red); }
+
+    /* === MOBILE BACKDROP === */
+    #sidebar-backdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 99; }
+    #sidebar-backdrop.visible { display: block; }
+
+    /* === MOBILE RESPONSIVE === */
+    @media (max-width: 768px) {
+      #sidebar {
+        position: fixed; top: 0; left: 0; height: 100vh; z-index: 100;
+        transform: translateX(-100%); width: var(--sidebar-w) !important; min-width: var(--sidebar-w) !important;
+      }
+      #sidebar.open { transform: translateX(0); }
+      #sidebar.collapsed { transform: translateX(-100%); }
+      .suggestions { grid-template-columns: 1fr; }
+      .kbd-hint { display: none; }
+    }
+    @media (max-width: 480px) {
+      #topbar { padding: 0 8px; }
+      #chat-messages { padding: 16px 8px; }
+      #input-area { padding: 8px 8px 12px; }
+      .welcome-title { font-size: 18px; }
+    }
+
+    /* === HIGHLIGHT.JS OVERRIDES === */
+    .hljs { background: #0d1117 !important; padding: 14px 16px !important; font-size: 13px !important; line-height: 1.6 !important; }
   </style>
 </head>
 <body>
@@ -445,5 +530,86 @@
   </div>
 
 </div>
+
+<!-- SETTINGS MODAL -->
+<div id="settings-modal" class="modal-overlay" style="display:none">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 class="modal-title">Settings</h2>
+      <button class="modal-close" data-modal="settings-modal">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <div class="setting-group">
+        <label class="setting-label">API Key</label>
+        <div class="api-key-row">
+          <input type="password" id="api-key-input" class="setting-input" placeholder="sk-ant-...">
+          <button id="btn-save-key" class="btn-save-key">Save</button>
+        </div>
+        <div id="key-status" class="key-status" style="display:none">
+          <span class="key-dot"></span>
+          <span class="key-preview"></span>
+        </div>
+      </div>
+      <div class="setting-group">
+        <label class="setting-label">Max Tokens</label>
+        <input type="number" id="max-tokens-input" class="setting-input" min="256" max="8192" value="4096" style="width:120px">
+      </div>
+      <div class="setting-toggles">
+        <label class="toggle-row">
+          <span class="toggle-label">Save conversation history</span>
+          <label class="toggle-switch">
+            <input type="checkbox" id="tog-save-history" checked>
+            <span class="toggle-thumb"></span>
+          </label>
+        </label>
+        <label class="toggle-row">
+          <span class="toggle-label">Stream responses</span>
+          <label class="toggle-switch">
+            <input type="checkbox" id="tog-stream" checked>
+            <span class="toggle-thumb"></span>
+          </label>
+        </label>
+        <label class="toggle-row">
+          <span class="toggle-label">Show timestamps</span>
+          <label class="toggle-switch">
+            <input type="checkbox" id="tog-timestamps">
+            <span class="toggle-thumb"></span>
+          </label>
+        </label>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- SYSTEM PROMPT MODAL -->
+<div id="sysprompt-modal" class="modal-overlay" style="display:none">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 class="modal-title">System Prompt</h2>
+      <button class="modal-close" data-modal="sysprompt-modal">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <p class="modal-desc">Applied to the current conversation. Clears when you start a new one.</p>
+      <textarea id="sysprompt-input" class="sysprompt-textarea" placeholder="You are a helpful assistant..."></textarea>
+      <div class="modal-actions">
+        <button id="btn-clear-sysprompt" class="btn-modal-secondary">Clear</button>
+        <button id="btn-save-sysprompt" class="btn-modal-primary">Apply</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div id="toast" class="toast" style="display:none">
+  <span class="toast-dot"></span>
+  <span id="toast-msg" class="toast-msg"></span>
+</div>
+
+<!-- MOBILE SIDEBAR BACKDROP -->
+<div id="sidebar-backdrop"></div>
 </body>
 </html>
