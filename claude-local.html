@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Self-hosted Claude chat interface">
+  <meta name="theme-color" content="#0e0e10">
+  <title>Claude Local</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&family=Lora:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/9.1.6/marked.min.js"></script>
+  <style>
+    :root {
+      --bg:          #0e0e10;
+      --bg2:         #16161a;
+      --bg3:         #1e1e24;
+      --bg4:         #26262e;
+      --border:      #2a2a34;
+      --accent:      #d4a853;
+      --accent-dim:  rgba(212,168,83,0.15);
+      --accent-dim2: rgba(212,168,83,0.08);
+      --text:        #e8e8ec;
+      --text2:       #9898a8;
+      --text3:       #5a5a6a;
+      --text-red:    #f87171;
+      --red-dim:     rgba(248,113,113,0.12);
+      --sidebar-w:   260px;
+      --topbar-h:    52px;
+      --radius:      9px;
+      --radius-sm:   6px;
+      --radius-xs:   4px;
+      --transition:  150ms ease;
+      --font-ui:     'Sora', sans-serif;
+      --font-serif:  'Lora', serif;
+      --font-mono:   'JetBrains Mono', monospace;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      font-family: var(--font-ui);
+      font-size: 14px;
+      color: var(--text);
+      background: var(--bg);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button { cursor: pointer; border: none; background: none; font-family: inherit; color: inherit; }
+    input, textarea, select { font-family: inherit; color: inherit; }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    svg { display: block; flex-shrink: 0; }
+
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--bg4); border-radius: 10px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--text3); }
+  </style>
+</head>
+<body>
+</body>
+</html>
