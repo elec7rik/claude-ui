@@ -1075,6 +1075,92 @@ const UI = {
     this.els.btnSidebarSysprompt.classList.toggle('active', active);
   }
 };
+
+// ============================================================
+// API
+// ============================================================
+
+const API = {
+  BASE: 'https://api.anthropic.com/v1/messages',
+
+  async send({ messages, model, systemPrompt, maxTokens, stream, onToken, onDone, onError }) {
+    const key = Store.getKey();
+    if (!key) { onError('No API key set. Open Settings to add your key.'); return; }
+
+    const controller = new AbortController();
+    Store.controller = controller;
+
+    const body = { model, max_tokens: maxTokens, messages, stream };
+    if (systemPrompt && systemPrompt.trim()) body.system = systemPrompt.trim();
+
+    try {
+      const res = await fetch(this.BASE, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': key,
+          'anthropic-version': '2023-06-01',
+          'anthropic-dangerous-direct-browser-access': 'true'
+        },
+        body: JSON.stringify(body),
+        signal: controller.signal
+      });
+
+      if (!res.ok) {
+        let errMsg = `API error ${res.status}`;
+        try { const e = await res.json(); errMsg = e.error?.message || errMsg; } catch {}
+        onError(errMsg); return;
+      }
+
+      if (stream) {
+        await this._parseStream(res, onToken, onDone, onError);
+      } else {
+        const data = await res.json();
+        onDone(data.content?.[0]?.text || '');
+      }
+    } catch (err) {
+      if (err.name === 'AbortError') { onDone(null); }
+      else { onError(err.message || 'Network error'); }
+    } finally {
+      Store.controller = null;
+    }
+  },
+
+  async _parseStream(res, onToken, onDone, onError) {
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop();
+
+        for (const line of lines) {
+          if (!line.startsWith('data: ')) continue;
+          const data = line.slice(6).trim();
+          if (data === '[DONE]') { onDone(null); return; }
+          try {
+            const event = JSON.parse(data);
+            if (event.type === 'content_block_delta' && event.delta?.type === 'text_delta') {
+              onToken(event.delta.text);
+            } else if (event.type === 'message_stop') {
+              onDone(null); return;
+            } else if (event.type === 'error') {
+              onError(event.error?.message || 'Stream error'); return;
+            }
+          } catch {}
+        }
+      }
+    } catch (err) {
+      if (err.name !== 'AbortError') onError(err.message);
+    }
+    onDone(null);
+  }
+};
 </script>
 </body>
 </html>
