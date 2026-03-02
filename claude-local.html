@@ -728,6 +728,57 @@ const Store = {
     return Object.values(this.convs).sort((a, b) => b.createdAt - a.createdAt);
   }
 };
+
+// ============================================================
+// RENDERER
+// ============================================================
+
+const Renderer = {
+  init() {
+    marked.setOptions({ gfm: true, breaks: true });
+  },
+
+  parse(markdown) {
+    let html = marked.parse(markdown || '');
+    html = this._enhanceCodeBlocks(html);
+    return html;
+  },
+
+  _enhanceCodeBlocks(html) {
+    const temp = document.createElement('div');
+    temp.innerHTML = html;
+    temp.querySelectorAll('pre > code').forEach(codeEl => {
+      const pre = codeEl.parentElement;
+      const langClass = Array.from(codeEl.classList).find(c => c.startsWith('language-'));
+      const lang = langClass ? langClass.replace('language-', '') : 'text';
+
+      const wrap = document.createElement('div');
+      wrap.className = 'code-block-wrap';
+
+      const header = document.createElement('div');
+      header.className = 'code-block-header';
+      header.innerHTML = `<span class="code-lang">${escHtml(lang)}</span><button class="code-copy-btn">Copy</button>`;
+
+      wrap.appendChild(header);
+      pre.parentNode.insertBefore(wrap, pre);
+      wrap.appendChild(pre);
+
+      hljs.highlightElement(codeEl);
+
+      header.querySelector('.code-copy-btn').addEventListener('click', function () {
+        navigator.clipboard.writeText(codeEl.textContent).then(() => {
+          this.textContent = 'Copied';
+          setTimeout(() => { this.textContent = 'Copy'; }, 2000);
+        }).catch(() => {});
+      });
+    });
+    return temp.innerHTML;
+  },
+
+  reRender(contentEl, markdown) {
+    contentEl.innerHTML = this.parse(markdown);
+  }
+};
 </script>
 </body>
 </html>
