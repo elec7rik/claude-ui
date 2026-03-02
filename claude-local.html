@@ -779,6 +779,302 @@ const Renderer = {
     contentEl.innerHTML = this.parse(markdown);
   }
 };
+
+// ============================================================
+// UI
+// ============================================================
+
+const UI = {
+  els: {},
+
+  init() {
+    this.els = {
+      sidebar:           document.getElementById('sidebar'),
+      convList:          document.getElementById('conv-list'),
+      convTitle:         document.getElementById('conv-title'),
+      convTitleInput:    document.getElementById('conv-title-input'),
+      convTitleWrap:     document.getElementById('conv-title-wrap'),
+      incognitoBadge:    document.getElementById('incognito-badge'),
+      modelSelect:       document.getElementById('model-select'),
+      chatMessages:      document.getElementById('chat-messages'),
+      welcomeScreen:     document.getElementById('welcome-screen'),
+      chatInput:         document.getElementById('chat-input'),
+      btnSend:           document.getElementById('btn-send'),
+      btnStop:           document.getElementById('btn-stop'),
+      btnSyspromptInput: document.getElementById('btn-sysprompt-input'),
+      charCount:         document.getElementById('char-count'),
+      settingsModal:     document.getElementById('settings-modal'),
+      syspromptModal:    document.getElementById('sysprompt-modal'),
+      apiKeyInput:       document.getElementById('api-key-input'),
+      keyStatus:         document.getElementById('key-status'),
+      maxTokensInput:    document.getElementById('max-tokens-input'),
+      togSaveHistory:    document.getElementById('tog-save-history'),
+      togStream:         document.getElementById('tog-stream'),
+      togTimestamps:     document.getElementById('tog-timestamps'),
+      syspromptInput:    document.getElementById('sysprompt-input'),
+      toast:             document.getElementById('toast'),
+      toastMsg:          document.getElementById('toast-msg'),
+      toastDot:          document.querySelector('.toast-dot'),
+      btnIncognito:      document.getElementById('btn-incognito'),
+      btnSidebarSysprompt: document.getElementById('btn-sidebar-sysprompt'),
+      sidebarBackdrop:   document.getElementById('sidebar-backdrop'),
+    };
+  },
+
+  // ---- WELCOME / MESSAGES ----
+
+  showWelcome() {
+    this.els.welcomeScreen.style.display = 'flex';
+    const mc = this.els.chatMessages.querySelector('.message-container');
+    if (mc) mc.remove();
+  },
+
+  hideWelcome() {
+    this.els.welcomeScreen.style.display = 'none';
+  },
+
+  getOrCreateMessageContainer() {
+    let mc = this.els.chatMessages.querySelector('.message-container');
+    if (!mc) {
+      mc = document.createElement('div');
+      mc.className = 'message-container';
+      this.els.chatMessages.appendChild(mc);
+    }
+    return mc;
+  },
+
+  renderMessage(msg) {
+    this.hideWelcome();
+    const mc = this.getOrCreateMessageContainer();
+    const el = document.createElement('div');
+    el.className = 'message';
+    el.dataset.msgId = String(msg.ts);
+
+    const isUser = msg.role === 'user';
+    const tsHtml = Store.settings.showTimestamps && msg.ts
+      ? `<span class="message-ts">${fmtTs(msg.ts)}</span>` : '';
+
+    let contentHtml;
+    if (isUser) {
+      contentHtml = `<div class="message-content">${escHtml(msg.content).replace(/\n/g, '<br>')}</div>`;
+    } else if (msg.error) {
+      contentHtml = `<div class="message-error">${escHtml(msg.content)}</div>`;
+    } else {
+      contentHtml = `<div class="message-content assistant-content">${Renderer.parse(msg.content)}</div>`;
+    }
+
+    el.innerHTML = `
+      <div class="message-avatar ${isUser ? 'user' : 'assistant'}">${isUser ? 'U' : 'C'}</div>
+      <div class="message-body">
+        <div class="message-header">
+          <span class="message-role">${isUser ? 'You' : 'Claude'}</span>
+          ${tsHtml}
+        </div>
+        ${contentHtml}
+        <div class="message-actions">
+          <button class="msg-copy-btn">Copy</button>
+        </div>
+      </div>`;
+
+    el.querySelector('.msg-copy-btn').addEventListener('click', () => {
+      navigator.clipboard.writeText(msg.content).then(() => {
+        const btn = el.querySelector('.msg-copy-btn');
+        btn.textContent = 'Copied';
+        setTimeout(() => { btn.textContent = 'Copy'; }, 2000);
+      }).catch(() => {});
+    });
+
+    mc.appendChild(el);
+    this.scrollToBottom();
+    return el;
+  },
+
+  renderTypingIndicator() {
+    this.hideWelcome();
+    const mc = this.getOrCreateMessageContainer();
+    const el = document.createElement('div');
+    el.className = 'message';
+    el.id = 'typing-indicator';
+    el.innerHTML = `
+      <div class="message-avatar assistant">C</div>
+      <div class="message-body">
+        <div class="message-header"><span class="message-role">Claude</span></div>
+        <div class="typing-indicator">
+          <span class="typing-dot"></span>
+          <span class="typing-dot"></span>
+          <span class="typing-dot"></span>
+        </div>
+      </div>`;
+    mc.appendChild(el);
+    this.scrollToBottom();
+    return el;
+  },
+
+  removeTypingIndicator() {
+    const el = document.getElementById('typing-indicator');
+    if (el) el.remove();
+  },
+
+  renderAssistantPlaceholder() {
+    this.removeTypingIndicator();
+    const msg = { role: 'assistant', content: '', ts: Date.now() };
+    return this.renderMessage(msg);
+  },
+
+  updateMessageContent(el, content) {
+    const contentEl = el.querySelector('.message-content.assistant-content');
+    if (!contentEl) return;
+    Renderer.reRender(contentEl, content);
+    el.querySelector('.msg-copy-btn').onclick = () => {
+      navigator.clipboard.writeText(content).then(() => {
+        const btn = el.querySelector('.msg-copy-btn');
+        btn.textContent = 'Copied';
+        setTimeout(() => { btn.textContent = 'Copy'; }, 2000);
+      }).catch(() => {});
+    };
+  },
+
+  renderConversation(conv) {
+    const mc = this.getOrCreateMessageContainer();
+    mc.innerHTML = '';
+    if (!conv || conv.messages.length === 0) { this.showWelcome(); return; }
+    this.hideWelcome();
+    conv.messages.forEach(msg => this.renderMessage(msg));
+  },
+
+  scrollToBottom() {
+    const cm = this.els.chatMessages;
+    cm.scrollTop = cm.scrollHeight;
+  },
+
+  // ---- SIDEBAR ----
+
+  refreshSidebar() {
+    const convs = Store.sortedConvs();
+    const list = this.els.convList;
+    list.innerHTML = '';
+    convs.forEach(conv => {
+      const item = document.createElement('div');
+      item.className = 'conv-item' + (conv.id === Store.activeId ? ' active' : '');
+      item.dataset.id = conv.id;
+      item.innerHTML = `
+        <svg class="conv-item-icon" width="14" height="14" viewBox="0 0 14 14" fill="none">
+          <path d="M2 2h10a1 1 0 011 1v6a1 1 0 01-1 1H8l-3 2v-2H2a1 1 0 01-1-1V3a1 1 0 011-1z" stroke="currentColor" stroke-width="1.2"/>
+        </svg>
+        <span class="conv-item-title">${escHtml(conv.title)}</span>
+        <button class="conv-item-delete" data-id="${conv.id}" title="Delete">
+          <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M3 3l7 7M10 3l-7 7" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+        </button>`;
+
+      item.addEventListener('click', (e) => {
+        if (e.target.closest('.conv-item-delete')) return;
+        App.switchConv(conv.id);
+      });
+      item.querySelector('.conv-item-delete').addEventListener('click', (e) => {
+        e.stopPropagation();
+        App.deleteConv(conv.id);
+      });
+      list.appendChild(item);
+    });
+  },
+
+  updateTopbar(conv) {
+    if (conv) {
+      this.els.convTitle.textContent = conv.title;
+      this.els.modelSelect.value = conv.model;
+    } else {
+      this.els.convTitle.textContent = 'New conversation';
+    }
+  },
+
+  // ---- SIDEBAR TOGGLE ----
+
+  toggleSidebar() {
+    const isMobile = window.innerWidth <= 768;
+    if (isMobile) {
+      this.els.sidebar.classList.toggle('open');
+      this.els.sidebarBackdrop.classList.toggle('visible', this.els.sidebar.classList.contains('open'));
+    } else {
+      this.els.sidebar.classList.toggle('collapsed');
+    }
+  },
+
+  closeMobileSidebar() {
+    this.els.sidebar.classList.remove('open');
+    this.els.sidebarBackdrop.classList.remove('visible');
+  },
+
+  // ---- INCOGNITO ----
+
+  setIncognito(active) {
+    this.els.incognitoBadge.style.display = active ? 'flex' : 'none';
+    this.els.btnIncognito.classList.toggle('active', active);
+    this.els.convList.style.opacity = active ? '0.4' : '1';
+    this.els.convList.style.pointerEvents = active ? 'none' : '';
+  },
+
+  // ---- MODALS ----
+
+  openModal(id)  { document.getElementById(id).style.display = 'flex'; },
+  closeModal(id) { document.getElementById(id).style.display = 'none'; },
+
+  // ---- TOAST ----
+
+  _toastTimer: null,
+
+  showToast(msg, type = 'info') {
+    const { toast, toastMsg, toastDot } = this.els;
+    toastMsg.textContent = msg;
+    toastDot.className = 'toast-dot' + (type === 'error' ? ' error' : '');
+    toast.style.display = 'flex';
+    requestAnimationFrame(() => toast.classList.add('visible'));
+    if (this._toastTimer) clearTimeout(this._toastTimer);
+    this._toastTimer = setTimeout(() => {
+      toast.classList.remove('visible');
+      setTimeout(() => { toast.style.display = 'none'; }, 300);
+    }, 3000);
+  },
+
+  // ---- SETTINGS ----
+
+  updateSettingsUI() {
+    const s = Store.settings;
+    this.els.togSaveHistory.checked = s.saveHistory;
+    this.els.togStream.checked      = s.stream;
+    this.els.togTimestamps.checked  = s.showTimestamps;
+    this.els.maxTokensInput.value   = s.maxTokens;
+  },
+
+  updateKeyStatus() {
+    const key = Store.getKey();
+    if (key) {
+      this.els.keyStatus.style.display = 'flex';
+      this.els.keyStatus.querySelector('.key-preview').textContent = key.slice(0, 10) + '...' + key.slice(-4);
+    } else {
+      this.els.keyStatus.style.display = 'none';
+    }
+  },
+
+  // ---- INPUT ----
+
+  clearInput() {
+    this.els.chatInput.value = '';
+    this.els.charCount.textContent = '0';
+    this.els.chatInput.style.height = '';
+  },
+
+  setGenerating(v) {
+    this.els.btnSend.style.display = v ? 'none' : 'flex';
+    this.els.btnStop.style.display = v ? 'flex' : 'none';
+    this.els.chatInput.disabled = v;
+  },
+
+  updateSyspromptBtn(conv) {
+    const active = !!(conv && conv.systemPrompt && conv.systemPrompt.trim().length > 0);
+    this.els.btnSyspromptInput.classList.toggle('active', active);
+    this.els.btnSidebarSysprompt.classList.toggle('active', active);
+  }
+};
 </script>
 </body>
 </html>
