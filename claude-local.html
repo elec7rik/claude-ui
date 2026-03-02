@@ -611,5 +611,123 @@
 
 <!-- MOBILE SIDEBAR BACKDROP -->
 <div id="sidebar-backdrop"></div>
+
+<script>
+'use strict';
+
+// ============================================================
+// UTILITIES
+// ============================================================
+
+function escHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
+function genId() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+}
+
+function fmtTs(ts) {
+  return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+// ============================================================
+// STORE
+// ============================================================
+
+const Store = {
+  convs: {},
+  activeId: null,
+  incognito: false,
+  generating: false,
+  controller: null,
+  _incognitoConv: null,
+  settings: {
+    saveHistory: true,
+    stream: true,
+    showTimestamps: false,
+    maxTokens: 4096
+  },
+
+  getKey()  { return sessionStorage.getItem('cl_key') || ''; },
+  setKey(k) { sessionStorage.setItem('cl_key', k); },
+
+  loadConvs() {
+    try { this.convs = JSON.parse(localStorage.getItem('cl_convs') || '{}'); }
+    catch { this.convs = {}; }
+  },
+
+  saveConvs() {
+    if (this.incognito || !this.settings.saveHistory) return;
+    try { localStorage.setItem('cl_convs', JSON.stringify(this.convs)); } catch {}
+  },
+
+  loadSettings() {
+    try { const raw = localStorage.getItem('cl_settings'); if (raw) Object.assign(this.settings, JSON.parse(raw)); }
+    catch {}
+  },
+
+  saveSettings() {
+    try { localStorage.setItem('cl_settings', JSON.stringify(this.settings)); } catch {}
+  },
+
+  newConv(model) {
+    const id = genId();
+    const conv = { id, title: 'New conversation', messages: [], createdAt: Date.now(), model: model || 'claude-sonnet-4-6', systemPrompt: '' };
+    if (!this.incognito && this.settings.saveHistory) this.convs[id] = conv;
+    this.activeId = id;
+    return conv;
+  },
+
+  getConv(id) {
+    if (this.incognito && id === this.activeId) return this._incognitoConv;
+    return this.convs[id] || null;
+  },
+
+  setActive(conv) {
+    if (this.incognito) { this._incognitoConv = conv; }
+    else { this.convs[conv.id] = conv; }
+  },
+
+  updateTitle(id, title) {
+    const conv = this.getConv(id); if (!conv) return;
+    conv.title = title; this.setActive(conv); this.saveConvs();
+  },
+
+  addMessage(id, msg) {
+    const conv = this.getConv(id); if (!conv) return;
+    conv.messages.push(msg); this.setActive(conv); this.saveConvs();
+  },
+
+  updateLastMessage(id, content) {
+    const conv = this.getConv(id); if (!conv || conv.messages.length === 0) return;
+    conv.messages[conv.messages.length - 1].content = content;
+    this.setActive(conv); this.saveConvs();
+  },
+
+  deleteConv(id) {
+    delete this.convs[id];
+    if (this.activeId === id) {
+      const ids = Object.keys(this.convs);
+      this.activeId = ids.length ? ids[ids.length - 1] : null;
+    }
+    this.saveConvs();
+  },
+
+  clearAll() {
+    this.convs = {}; this.activeId = null;
+    localStorage.removeItem('cl_convs');
+  },
+
+  sortedConvs() {
+    return Object.values(this.convs).sort((a, b) => b.createdAt - a.createdAt);
+  }
+};
+</script>
 </body>
 </html>
