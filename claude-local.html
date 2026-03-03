@@ -1157,56 +1157,59 @@ const UI = {
 const API = {
   BASE: 'https://api.anthropic.com/v1/messages',
 
-  async send({ messages, model, systemPrompt, maxTokens, stream, onToken, onDone, onError }) {
-    const key = Store.getKey();
-    if (!key) { onError('No API key set. Open Settings to add your key.'); return; }
-
-    const controller = new AbortController();
-    Store.controller = controller;
-
-    const body = { model, max_tokens: maxTokens, messages, stream };
-    if (systemPrompt && systemPrompt.trim()) body.system = systemPrompt.trim();
-
-    try {
-      const res = await fetch(this.BASE, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-api-key': key,
-          'anthropic-version': '2023-06-01',
-          'anthropic-dangerous-direct-browser-access': 'true'
+  TOOLS: [
+    {
+      type: 'web_search_20250305',
+      name: 'web_search'
+    },
+    {
+      name: 'fetch_url',
+      description: 'Fetch the content of a URL and return it as plain text. Use this to read web pages, API documentation, or any publicly accessible URL provided by the user.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          url: { type: 'string', description: 'The full URL to fetch (must start with http:// or https://)' }
         },
-        body: JSON.stringify(body),
-        signal: controller.signal
-      });
-
-      if (!res.ok) {
-        let errMsg = `API error ${res.status}`;
-        try { const e = await res.json(); errMsg = e.error?.message || errMsg; } catch {}
-        onError(errMsg); return;
+        required: ['url']
       }
+    }
+  ],
 
-      if (stream) {
-        await this._parseStream(res, onToken, onDone, onError);
-      } else {
-        const data = await res.json();
-        onDone(data.content?.[0]?.text || '');
-      }
+  async _executeTool(name, input) {
+    if (name !== 'fetch_url') return 'Error: unknown tool';
+    const url = input.url;
+    if (!url) return 'Error: no URL provided';
+    try {
+      const res = await fetch(url, { headers: { 'Accept': 'text/html,text/plain,application/json,*/*' } });
+      if (!res.ok) return `Error: HTTP ${res.status} from ${url}`;
+      const raw = await res.text();
+      const text = raw
+        .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
+        .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '')
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/&nbsp;/g, ' ')
+        .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+        .replace(/\s+/g, ' ')
+        .trim();
+      return text.slice(0, 20000) + (text.length > 20000 ? '\n\n[truncated at 20,000 chars]' : '');
     } catch (err) {
-      if (err.name === 'AbortError') { onDone(null); }
-      else { onError(err.message || 'Network error'); }
-    } finally {
-      Store.controller = null;
+      const msg = err.message || String(err);
+      if (msg.toLowerCase().includes('cors') || msg.toLowerCase().includes('failed to fetch')) {
+        return `Error: CORS — ${url} blocked cross-origin requests. The page cannot be fetched from the browser.`;
+      }
+      return `Error: ${msg}`;
     }
   },
 
-  async _parseStream(res, onToken, onDone, onError) {
+  async _parseStream(res, onToken, onWebSearch, onFetch) {
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
+    const blocks = {};
+    let usage = { input_tokens: 0, output_tokens: 0 };
 
     try {
-      while (true) {
+      outer: while (true) {
         const { done, value } = await reader.read();
         if (done) break;
         buffer += decoder.decode(value, { stream: true });
@@ -1215,24 +1218,174 @@ const API = {
 
         for (const line of lines) {
           if (!line.startsWith('data: ')) continue;
-          const data = line.slice(6).trim();
-          if (data === '[DONE]') { onDone(null); return; }
-          try {
-            const event = JSON.parse(data);
-            if (event.type === 'content_block_delta' && event.delta?.type === 'text_delta') {
-              onToken(event.delta.text);
-            } else if (event.type === 'message_stop') {
-              onDone(null); return;
-            } else if (event.type === 'error') {
-              onError(event.error?.message || 'Stream error'); return;
+          const raw = line.slice(6).trim();
+          if (raw === '[DONE]') break outer;
+          let event;
+          try { event = JSON.parse(raw); } catch { continue; }
+
+          switch (event.type) {
+            case 'message_start':
+              usage.input_tokens += event.message?.usage?.input_tokens || 0;
+              break;
+
+            case 'content_block_start': {
+              const cb = event.content_block;
+              blocks[event.index] = {
+                type: cb.type,
+                id: cb.id || null,
+                name: cb.name || null,
+                inputBuf: '',
+                textBuf: ''
+              };
+              break;
             }
-          } catch {}
+
+            case 'content_block_delta': {
+              const b = blocks[event.index];
+              if (!b) break;
+              const d = event.delta;
+              if (b.type === 'text' && d.type === 'text_delta') {
+                b.textBuf += d.text;
+                onToken(d.text);
+              } else if (b.type === 'tool_use' && d.type === 'input_json_delta') {
+                b.inputBuf += d.partial_json;
+              }
+              break;
+            }
+
+            case 'content_block_stop': {
+              const b = blocks[event.index];
+              if (b && b.type === 'tool_use') {
+                try { b.input = JSON.parse(b.inputBuf || '{}'); } catch { b.input = {}; }
+                if (b.name === 'web_search' && onWebSearch) {
+                  onWebSearch(b.input.query || '');
+                } else if (b.name === 'fetch_url' && onFetch) {
+                  onFetch(b.input.url || '');
+                }
+              }
+              break;
+            }
+
+            case 'message_delta':
+              usage.output_tokens += event.usage?.output_tokens || 0;
+              break;
+
+            case 'message_stop':
+              break outer;
+
+            case 'error':
+              throw new Error(event.error?.message || 'Stream error');
+          }
         }
       }
     } catch (err) {
-      if (err.name !== 'AbortError') onError(err.message);
+      if (err.name === 'AbortError') throw err;
+      throw err;
     }
-    onDone(null);
+
+    const idxs = Object.keys(blocks).map(Number).sort((a, b) => a - b);
+    const contentBlocks = idxs.map(i => {
+      const b = blocks[i];
+      if (b.type === 'text') return { type: 'text', text: b.textBuf };
+      if (b.type === 'tool_use') return { type: 'tool_use', id: b.id, name: b.name, input: b.input || {} };
+      return null;
+    }).filter(Boolean);
+
+    const toolCalls = contentBlocks.filter(b => b.type === 'tool_use' && b.name === 'fetch_url');
+    return { contentBlocks, toolCalls, usage };
+  },
+
+  async _parseNonStream(res) {
+    const data = await res.json();
+    const contentBlocks = data.content || [];
+    const toolCalls = contentBlocks
+      .filter(b => b.type === 'tool_use' && b.name === 'fetch_url')
+      .map(b => ({ id: b.id, name: b.name, input: b.input || {} }));
+    const text = contentBlocks.find(b => b.type === 'text')?.text || '';
+    const usage = {
+      input_tokens: data.usage?.input_tokens || 0,
+      output_tokens: data.usage?.output_tokens || 0
+    };
+    return { text, contentBlocks, toolCalls, usage };
+  },
+
+  async send({ messages, model, systemPrompt, maxTokens, stream, onToken, onWebSearch, onFetch, onDone, onError }) {
+    const key = Store.getKey();
+    if (!key) { onError('No API key set. Open Settings to add your key.'); return; }
+
+    const controller = new AbortController();
+    Store.controller = controller;
+
+    let currentMessages = messages;
+    const totalUsage = { input_tokens: 0, output_tokens: 0 };
+
+    try {
+      for (let iter = 0; iter < 10; iter++) {
+        const body = {
+          model, max_tokens: maxTokens,
+          messages: currentMessages,
+          stream,
+          tools: this.TOOLS
+        };
+        if (systemPrompt && systemPrompt.trim()) body.system = systemPrompt.trim();
+
+        const res = await fetch(this.BASE, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-api-key': key,
+            'anthropic-version': '2023-06-01',
+            'anthropic-dangerous-direct-browser-access': 'true',
+            'anthropic-beta': 'web-search-2025-03-05'
+          },
+          body: JSON.stringify(body),
+          signal: controller.signal
+        });
+
+        if (!res.ok) {
+          let errMsg = `API error ${res.status}`;
+          try { const e = await res.json(); errMsg = e.error?.message || errMsg; } catch {}
+          onError(errMsg); return;
+        }
+
+        let turn;
+        if (stream) {
+          turn = await this._parseStream(res, onToken, onWebSearch, onFetch);
+        } else {
+          turn = await this._parseNonStream(res);
+        }
+
+        totalUsage.input_tokens += turn.usage.input_tokens;
+        totalUsage.output_tokens += turn.usage.output_tokens;
+
+        // No client-side tool calls → done
+        if (!turn.toolCalls || turn.toolCalls.length === 0) {
+          onDone({ text: stream ? null : turn.text, usage: totalUsage });
+          return;
+        }
+
+        // Execute fetch_url tool calls in the browser
+        const toolResults = [];
+        for (const call of turn.toolCalls) {
+          const result = await this._executeTool(call.name, call.input);
+          toolResults.push({ type: 'tool_result', tool_use_id: call.id, content: result });
+        }
+
+        // Build next turn: append assistant message + tool results as user message
+        currentMessages = [
+          ...currentMessages,
+          { role: 'assistant', content: turn.contentBlocks },
+          { role: 'user', content: toolResults }
+        ];
+      }
+
+      onError('Tool loop limit reached (10 iterations)');
+    } catch (err) {
+      if (err.name === 'AbortError') { onDone({ text: null, usage: totalUsage }); }
+      else { onError(err.message || 'Network error'); }
+    } finally {
+      Store.controller = null;
+    }
   }
 };
 
