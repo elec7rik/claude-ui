@@ -681,8 +681,8 @@ const Store = {
     maxTokens: 4096
   },
 
-  getKey()  { return sessionStorage.getItem('cl_key') || ''; },
-  setKey(k) { sessionStorage.setItem('cl_key', k); },
+  getKey()  { return localStorage.getItem('cl_key') || ''; },
+  setKey(k) { localStorage.setItem('cl_key', k); },
 
   loadConvs() {
     try { this.convs = JSON.parse(localStorage.getItem('cl_convs') || '{}'); }
