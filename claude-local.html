@@ -1489,7 +1489,7 @@ const App = {
       UI.removeTypingIndicator();
       UI.removeToolCalls();
 
-      const final = fullText !== null ? fullText : this._streamContent;
+      const final = fullText != null ? fullText : this._streamContent;
 
       if (!assistantEl && final) {
         assistantEl = UI.renderAssistantPlaceholder();
