@@ -269,6 +269,26 @@
     /* Message copy action */
     .message-actions { display: none; margin-top: 8px; }
     .message:hover .message-actions { display: flex; }
+
+    /* === TOOL CALL ROW === */
+    .tool-call-row {
+      display: flex; align-items: center; gap: 8px;
+      padding: 4px 0 4px 44px;
+      color: var(--text3); font-size: 12px; font-style: italic;
+      animation: fadeUp 200ms ease both;
+    }
+    .tool-call-row svg { flex-shrink: 0; }
+
+    /* === MESSAGE COST === */
+    .msg-cost {
+      display: inline-flex; align-items: center; gap: 3px;
+      font-family: var(--font-mono); font-size: 10px;
+      color: rgba(212,168,83,0.55);
+      margin-left: 8px; cursor: default;
+      user-select: none;
+    }
+    .msg-cost svg { flex-shrink: 0; }
+
     .msg-copy-btn { font-size: 12px; color: var(--text3); padding: 3px 8px; border: 1px solid var(--border); border-radius: var(--radius-xs); transition: all var(--transition); }
     .msg-copy-btn:hover { color: var(--text); border-color: var(--text3); }
 
@@ -892,7 +912,7 @@ const UI = {
     });
 
     mc.appendChild(el);
-    this.scrollToBottom();
+    this.scrollToBottom(true);
     return el;
   },
 
@@ -913,7 +933,7 @@ const UI = {
         </div>
       </div>`;
     mc.appendChild(el);
-    this.scrollToBottom();
+    this.scrollToBottom(true);
     return el;
   },
 
@@ -949,8 +969,12 @@ const UI = {
     conv.messages.forEach(msg => this.renderMessage(msg));
   },
 
-  scrollToBottom() {
+  scrollToBottom(force = false) {
     const cm = this.els.chatMessages;
+    if (!force) {
+      const nearBottom = cm.scrollHeight - cm.scrollTop - cm.clientHeight < 80;
+      if (!nearBottom) return;
+    }
     cm.scrollTop = cm.scrollHeight;
   },
 
@@ -1262,7 +1286,6 @@ const App = {
         assistantEl = UI.renderAssistantPlaceholder();
       }
       UI.updateMessageContent(assistantEl, this._streamContent);
-      UI.scrollToBottom();
     };
 
     const onDone = (fullText) => {
