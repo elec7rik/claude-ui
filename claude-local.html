@@ -1483,10 +1483,11 @@ const App = {
       UI.updateMessageContent(assistantEl, this._streamContent);
     };
 
-    const onDone = (fullText) => {
+    const onDone = ({ text: fullText, usage }) => {
       Store.generating = false;
       UI.setGenerating(false);
       UI.removeTypingIndicator();
+      UI.removeToolCalls();
 
       const final = fullText !== null ? fullText : this._streamContent;
 
@@ -1500,6 +1501,9 @@ const App = {
       if (final) {
         Store.addMessage(conv.id, { role: 'assistant', content: final, ts: Date.now() });
         Store.saveConvs();
+        if (assistantEl && usage) {
+          UI.addCost(assistantEl, usage.input_tokens, usage.output_tokens, freshConv.model);
+        }
       }
     };
 
@@ -1507,9 +1511,13 @@ const App = {
       Store.generating = false;
       UI.setGenerating(false);
       UI.removeTypingIndicator();
+      UI.removeToolCalls();
       UI.showToast(errMsg, 'error');
       UI.renderMessage({ role: 'assistant', content: errMsg, error: true, ts: Date.now() });
     };
+
+    const onWebSearch = (query) => { UI.renderToolCall('web_search', query); };
+    const onFetch = (url) => { UI.renderToolCall('fetch_url', url); };
 
     await API.send({
       messages: apiMessages,
@@ -1517,7 +1525,7 @@ const App = {
       systemPrompt: freshConv.systemPrompt,
       maxTokens: Store.settings.maxTokens,
       stream: Store.settings.stream,
-      onToken, onDone, onError
+      onToken, onWebSearch, onFetch, onDone, onError
     });
   },
 
