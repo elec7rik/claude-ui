@@ -1179,6 +1179,7 @@ const API = {
     if (name !== 'fetch_url') return 'Error: unknown tool';
     const url = input.url;
     if (!url) return 'Error: no URL provided';
+    if (!/^https?:\/\//i.test(url)) return 'Error: URL must start with http:// or https://';
     try {
       const res = await fetch(url, { headers: { 'Accept': 'text/html,text/plain,application/json,*/*' } });
       if (!res.ok) return `Error: HTTP ${res.status} from ${url}`;
@@ -1219,7 +1220,6 @@ const API = {
         for (const line of lines) {
           if (!line.startsWith('data: ')) continue;
           const raw = line.slice(6).trim();
-          if (raw === '[DONE]') break outer;
           let event;
           try { event = JSON.parse(raw); } catch { continue; }
 
@@ -1279,7 +1279,6 @@ const API = {
         }
       }
     } catch (err) {
-      if (err.name === 'AbortError') throw err;
       throw err;
     }
 
@@ -1300,7 +1299,7 @@ const API = {
     const contentBlocks = data.content || [];
     const toolCalls = contentBlocks
       .filter(b => b.type === 'tool_use' && b.name === 'fetch_url')
-      .map(b => ({ id: b.id, name: b.name, input: b.input || {} }));
+      .map(b => ({ type: b.type, id: b.id, name: b.name, input: b.input || {} }));
     const text = contentBlocks.find(b => b.type === 'text')?.text || '';
     const usage = {
       input_tokens: data.usage?.input_tokens || 0,
